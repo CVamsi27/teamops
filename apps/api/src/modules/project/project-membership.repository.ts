@@ -45,7 +45,7 @@ export class ProjectMembershipRepository {
   constructor(private prisma: PrismaService) {}
 
   async create(payload: CreateProjectMembership): Promise<ProjectMembership> {
-    const membership = await (this.prisma as any).projectMembership.create({
+    const membership = await this.prisma.projectMembership.create({
       data: {
         userId: payload.userId,
         projectId: payload.projectId,
@@ -59,7 +59,7 @@ export class ProjectMembershipRepository {
     userId: string,
     projectId: string
   ): Promise<ProjectMembership | null> {
-    const membership = await (this.prisma as any).projectMembership.findUnique({
+    const membership = await this.prisma.projectMembership.findUnique({
       where: {
         userId_projectId: { userId, projectId },
       },
@@ -68,14 +68,14 @@ export class ProjectMembershipRepository {
   }
 
   async findAllByProjectId(projectId: string): Promise<ProjectMembership[]> {
-    const memberships = await (this.prisma as any).projectMembership.findMany({
+    const memberships = await this.prisma.projectMembership.findMany({
       where: { projectId },
     });
     return (memberships as PrismaProjectMembership[]).map((m) => this.map(m));
   }
 
   async findAllByProjectIdWithUser(projectId: string): Promise<ProjectMemberWithUser[]> {
-    const memberships = await (this.prisma as any).projectMembership.findMany({
+    const memberships = await this.prisma.projectMembership.findMany({
       where: { projectId },
       include: {
         user: {
@@ -98,7 +98,7 @@ export class ProjectMembershipRepository {
     projectId: string,
     role: ProjectRole
   ): Promise<ProjectMembership> {
-    const membership = await (this.prisma as any).projectMembership.update({
+    const membership = await this.prisma.projectMembership.update({
       where: {
         userId_projectId: { userId, projectId },
       },
@@ -108,7 +108,7 @@ export class ProjectMembershipRepository {
   }
 
   async delete(userId: string, projectId: string): Promise<void> {
-    await (this.prisma as any).projectMembership.delete({
+    await this.prisma.projectMembership.delete({
       where: {
         userId_projectId: { userId, projectId },
       },

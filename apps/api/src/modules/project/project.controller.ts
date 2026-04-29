@@ -62,13 +62,17 @@ export class ProjectController {
 
   @Get(':id')
   @ValidateResponse(ProjectSchema)
-  async get(@Param('id') id: string): Promise<Project> {
-    return this.service.get(id);
+  async get(@Param('id') id: string, @Request() req: AuthRequest): Promise<Project> {
+    return this.service.getForUser(id, req.user.userId);
   }
 
   @Get(':id/deletion-info')
   @ValidateResponse(ProjectDeletionInfoSchema)
-  async getDeletionInfo(@Param('id') id: string): Promise<ProjectDeletionInfo> {
+  async getDeletionInfo(
+    @Param('id') id: string,
+    @Request() req: AuthRequest
+  ): Promise<ProjectDeletionInfo> {
+    await this.service.getForUser(id, req.user.userId);
     return this.service.getProjectDeletionInfo(id);
   }
 
@@ -106,9 +110,10 @@ export class ProjectController {
   @ValidateResponse(ProjectSchema)
   async update(
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(UpdateProjectSchema)) body: UpdateProject
+    @Body(new ZodValidationPipe(UpdateProjectSchema)) body: UpdateProject,
+    @Request() req: AuthRequest
   ): Promise<Project> {
-    return this.service.update(id, body);
+    return this.service.updateForUser(id, body, req.user.userId);
   }
 
   @Patch(':id/members/:memberId')
@@ -123,8 +128,8 @@ export class ProjectController {
 
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id') id: string): Promise<void> {
-    return this.service.remove(id);
+  async remove(@Param('id') id: string, @Request() req: AuthRequest): Promise<void> {
+    return this.service.removeForUser(id, req.user.userId);
   }
 
   @Delete(':id/members/:memberId')

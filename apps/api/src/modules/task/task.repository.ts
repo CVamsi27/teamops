@@ -10,8 +10,23 @@ import type { Task, CreateTaskWithCreator, UpdateTask } from '@workspace/api';
 export class TaskRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(): Promise<Task[]> {
+  async findAllAccessibleToUser(userId: string): Promise<Task[]> {
     const list = await this.prisma.task.findMany({
+      where: {
+        OR: [
+          {
+            project: {
+              memberships: {
+                some: { userId },
+              },
+            },
+          },
+          {
+            projectId: null,
+            OR: [{ createdById: userId }, { assigneeId: userId }],
+          },
+        ],
+      },
       include: {
         assignee: {
           select: {
@@ -26,7 +41,7 @@ export class TaskRepository {
     return list.map(this.map);
   }
 
-  async findOne(id: string): Promise<Task | null> {
+  async findOneAccessibleToUser(id: string, userId: string): Promise<Task | null> {
     const t = await this.prisma.task.findUnique({ 
       where: { id },
       include: {
@@ -37,9 +52,28 @@ export class TaskRepository {
             email: true,
           },
         },
+        project: {
+          select: {
+            id: true,
+            memberships: {
+              where: { userId },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
-    return t ? this.map(t) : null;
+    if (!t) return null;
+
+    const isProjectTask = Boolean(t.projectId);
+    const isProjectMember =
+      isProjectTask && (t as any).project?.memberships?.length > 0;
+    const isPersonalTask =
+      !isProjectTask && (t.createdById === userId || t.assigneeId === userId);
+
+    if (!isProjectMember && !isPersonalTask) return null;
+    return this.map(t);
   }
 
   async findByAssigneeId(assigneeId: string): Promise<Task[]> {
@@ -59,9 +93,19 @@ export class TaskRepository {
     return tasks.map(this.map);
   }
 
-  async findByProjectId(projectId: string): Promise<Task[]> {
+  async findByProjectIdAccessibleToUser(
+    projectId: string,
+    userId: string
+  ): Promise<Task[]> {
     const tasks = await this.prisma.task.findMany({
-      where: { projectId },
+      where: {
+        projectId,
+        project: {
+          memberships: {
+            some: { userId },
+          },
+        },
+      },
       include: {
         assignee: {
           select: {

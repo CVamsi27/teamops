@@ -44,7 +44,8 @@ async function bootstrap() {
     exposedHeaders: ['Set-Cookie', 'Access-Control-Allow-Credentials'],
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  const port = process.env.PORT || 3000;
+  // Default to 3001 to match docs and avoid clashing with Next.js (3000).
+  const port = process.env.PORT || 3001;
   await app.listen(port);
 }
 void bootstrap();

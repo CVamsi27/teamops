@@ -10,6 +10,7 @@ import { ActivityService } from '../activity/activity.service';
 import { NotificationService } from '../notification/notification.service';
 import { ProjectMembershipRepository } from '../project/project-membership.repository';
 import { Kafka, Producer, Partitioners } from 'kafkajs';
+import { PrismaService } from '../../infrastructure/prisma.service';
 import type {
   CreateTaskWithCreator,
   UpdateTask,
@@ -29,7 +30,8 @@ export class TaskService implements OnModuleDestroy {
     private repo: TaskRepository,
     private activityService: ActivityService,
     private notificationService: NotificationService,
-    private membershipRepo: ProjectMembershipRepository
+    private membershipRepo: ProjectMembershipRepository,
+    private prisma: PrismaService
   ) {
     if (process.env.KAFKA_ENABLED === 'true') {
       this.initializeKafka();
@@ -97,18 +99,22 @@ export class TaskService implements OnModuleDestroy {
   }
 
   async list(): Promise<Task[]> {
-    return this.repo.findAll();
+    throw new Error('Use listForUser(userId) instead');
+  }
+
+  async listForUser(userId: string): Promise<Task[]> {
+    return this.repo.findAllAccessibleToUser(userId);
   }
 
   async getMyTasks(userId: string): Promise<Task[]> {
     return this.repo.findByAssigneeId(userId);
   }
 
-  async getTasksByProject(projectId: string): Promise<Task[]> {
-    return this.repo.findByProjectId(projectId);
+  async getTasksByProject(projectId: string, userId: string): Promise<Task[]> {
+    return this.repo.findByProjectIdAccessibleToUser(projectId, userId);
   }
 
-  async getWorkloadDistribution(projectId: string): Promise<
+  async getWorkloadDistribution(projectId: string, userId: string): Promise<
     Array<{
       userId: string;
       name: string | null;
@@ -119,8 +125,16 @@ export class TaskService implements OnModuleDestroy {
       doneCount: number;
     }>
   > {
+    const membership = await this.membershipRepo.findByUserAndProject(
+      userId,
+      projectId
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this project');
+    }
+
     // Get all tasks for the project
-    const tasks = await this.repo.findByProjectId(projectId);
+    const tasks = await this.repo.findByProjectIdAccessibleToUser(projectId, userId);
 
     // Get all project members
     const members = await this.membershipRepo.findAllByProjectIdWithUser(
@@ -175,16 +189,30 @@ export class TaskService implements OnModuleDestroy {
     return Array.from(workloadMap.values());
   }
 
-  async get(id: string): Promise<Task> {
-    const t = await this.repo.findOne(id);
+  async get(_id: string): Promise<Task> {
+    throw new Error('Use getForUser(id, userId) instead');
+  }
+
+  async getForUser(id: string, userId: string): Promise<Task> {
+    const t = await this.repo.findOneAccessibleToUser(id, userId);
     if (!t) throw new NotFoundException('Task not found');
     return t;
   }
 
   async create(dto: CreateTaskWithCreator): Promise<Task> {
+    if (dto.projectId) {
+      const membership = await this.membershipRepo.findByUserAndProject(
+        dto.createdById,
+        dto.projectId
+      );
+      if (!membership) {
+        throw new ForbiddenException('You do not have access to this project');
+      }
+    }
+
     const t = await this.repo.create(dto);
 
-    const userInfo = await this.repo['prisma'].user.findUnique({
+    const userInfo = await this.prisma.user.findUnique({
       where: { id: dto.createdById },
       select: { name: true, email: true },
     });
@@ -208,7 +236,7 @@ export class TaskService implements OnModuleDestroy {
     // Send notification to assignee (usually the creator by default)
     if (t.assigneeId) {
       try {
-        const assigneeInfo = await this.repo['prisma'].user.findUnique({
+        const assigneeInfo = await this.prisma.user.findUnique({
           where: { id: t.assigneeId },
           select: { name: true, email: true },
         });
@@ -252,18 +280,18 @@ export class TaskService implements OnModuleDestroy {
     dto: UpdateTask,
     user: { userId: string; email: string }
   ): Promise<Task> {
-    const oldTask = await this.repo.findOne(id);
+    const oldTask = await this.repo.findOneAccessibleToUser(id, user.userId);
     if (!oldTask) throw new NotFoundException('Task not found');
 
     // Check permission to reassign task if assigneeId is being changed
     if (dto.assigneeId !== undefined && dto.assigneeId !== oldTask.assigneeId) {
-      await this.checkReassignmentPermission(user.userId, oldTask.projectId!);
+      await this.checkReassignmentPermission(user.userId, oldTask.projectId);
     }
 
     const t = await this.repo.update(id, dto);
     if (!t) throw new NotFoundException('Task not found');
 
-    const userInfo = await this.repo['prisma'].user.findUnique({
+    const userInfo = await this.prisma.user.findUnique({
       where: { id: user.userId },
       select: { name: true, email: true },
     });
@@ -377,10 +405,10 @@ export class TaskService implements OnModuleDestroy {
     id: string,
     user: { userId: string; email: string }
   ): Promise<void> {
-    const task = await this.repo.findOne(id);
+    const task = await this.repo.findOneAccessibleToUser(id, user.userId);
     if (!task) throw new NotFoundException('Task not found');
 
-    const userInfo = await this.repo['prisma'].user.findUnique({
+    const userInfo = await this.prisma.user.findUnique({
       where: { id: user.userId },
       select: { name: true, email: true },
     });
@@ -415,7 +443,7 @@ export class TaskService implements OnModuleDestroy {
     for (const taskId of taskIds) {
       try {
         // Get the task first
-        const task = await this.repo.findOne(taskId);
+        const task = await this.repo.findOneAccessibleToUser(taskId, user.userId);
         if (!task) {
           failed++;
           continue;

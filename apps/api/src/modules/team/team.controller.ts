@@ -57,13 +57,17 @@ export class TeamController {
 
   @Get(':id')
   @ValidateResponse(TeamSchema)
-  async get(@Param('id') id: string): Promise<Team> {
-    return this.service.get(id);
+  async get(@Param('id') id: string, @Request() req: AuthRequest): Promise<Team> {
+    return this.service.getForUser(id, req.user.userId);
   }
 
   @Get(':id/deletion-info')
   @ValidateResponse(TeamDeletionInfoSchema)
-  async getDeletionInfo(@Param('id') id: string): Promise<TeamDeletionInfo> {
+  async getDeletionInfo(
+    @Param('id') id: string,
+    @Request() req: AuthRequest
+  ): Promise<TeamDeletionInfo> {
+    await this.service.getForUser(id, req.user.userId);
     return this.service.getTeamDeletionInfo(id);
   }
 
@@ -105,9 +109,10 @@ export class TeamController {
   @ValidateResponse(TeamSchema)
   async update(
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(UpdateTeamSchema)) body: UpdateTeam
+    @Body(new ZodValidationPipe(UpdateTeamSchema)) body: UpdateTeam,
+    @Request() req: AuthRequest
   ): Promise<Team> {
-    return this.service.update(id, body);
+    return this.service.updateForUser(id, body, req.user.userId);
   }
 
   @Patch(':id/members/:userId/role')
@@ -137,7 +142,7 @@ export class TeamController {
 
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id') id: string): Promise<void> {
-    return this.service.remove(id);
+  async remove(@Param('id') id: string, @Request() req: AuthRequest): Promise<void> {
+    return this.service.removeForUser(id, req.user.userId);
   }
 }

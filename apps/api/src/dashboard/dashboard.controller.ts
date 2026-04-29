@@ -49,7 +49,7 @@ export class DashboardController {
     const projectIds = activeProjects.map((project) => project.id);
     const projectTaskArrays = await Promise.all(
       projectIds.map((projectId) =>
-        this.taskService.getTasksByProject(projectId)
+        this.taskService.getTasksByProject(projectId, userId)
       )
     );
     const projectTasks = projectTaskArrays.flat();
