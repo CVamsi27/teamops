@@ -33,13 +33,14 @@ export class TaskController {
 
   @Get()
   @ValidateResponse(z.array(TaskSchema))
-  async list(): Promise<Task[]> {
-    return this.service.list();
+  async list(@Request() req: AuthenticatedRequest): Promise<Task[]> {
+    return this.service.listForUser(req.user!.userId);
   }
 
   @Get('workload/:projectId')
   async getWorkloadDistribution(
-    @Param('projectId') projectId: string
+    @Param('projectId') projectId: string,
+    @Request() req: AuthenticatedRequest
   ): Promise<
     Array<{
       userId: string;
@@ -51,13 +52,16 @@ export class TaskController {
       doneCount: number;
     }>
   > {
-    return this.service.getWorkloadDistribution(projectId);
+    return this.service.getWorkloadDistribution(projectId, req.user!.userId);
   }
 
   @Get(':id')
   @ValidateResponse(TaskSchema)
-  async get(@Param('id') id: string): Promise<Task> {
-    return this.service.get(id);
+  async get(
+    @Param('id') id: string,
+    @Request() req: AuthenticatedRequest
+  ): Promise<Task> {
+    return this.service.getForUser(id, req.user!.userId);
   }
 
   @Post()

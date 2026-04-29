@@ -37,6 +37,17 @@ export class TeamService {
     return team;
   }
 
+  async getForUser(id: string, requesterId: string): Promise<Team> {
+    const membership = await this.membershipRepo.findByUserAndTeam(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this team');
+    }
+    return this.get(id);
+  }
+
   async create(dto: CreateTeam, creatorUserId: string): Promise<Team> {
     return this.repo.createWithMembership(dto, creatorUserId);
   }
@@ -45,6 +56,24 @@ export class TeamService {
     const updated = await this.repo.update(id, dto);
     if (!updated) throw new NotFoundException('Team not found');
     return updated;
+  }
+
+  async updateForUser(
+    id: string,
+    dto: UpdateTeam,
+    requesterId: string
+  ): Promise<Team> {
+    const membership = await this.membershipRepo.findByUserAndTeam(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this team');
+    }
+    if (membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only admins can update the team');
+    }
+    return this.update(id, dto);
   }
 
   async getTeamDeletionInfo(id: string): Promise<TeamDeletionInfo> {
@@ -235,6 +264,20 @@ export class TeamService {
 
     const ok = await this.repo.delete(id);
     if (!ok) throw new NotFoundException('Team not found');
+  }
+
+  async removeForUser(id: string, requesterId: string): Promise<void> {
+    const membership = await this.membershipRepo.findByUserAndTeam(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this team');
+    }
+    if (membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only admins can delete the team');
+    }
+    await this.remove(id);
   }
 
   async getMyTeams(userId: string): Promise<Team[]> {

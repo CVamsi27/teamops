@@ -35,6 +35,17 @@ export class ProjectService {
     return p;
   }
 
+  async getForUser(id: string, requesterId: string): Promise<Project> {
+    const membership = await this.membershipRepo.findByUserAndProject(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this project');
+    }
+    return this.get(id);
+  }
+
   create(dto: CreateProjectWithCreator): Promise<Project> {
     return this.repo.create(dto);
   }
@@ -43,6 +54,24 @@ export class ProjectService {
     const result = await this.repo.update(id, dto);
     if (!result) throw new NotFoundException('Project not found');
     return result;
+  }
+
+  async updateForUser(
+    id: string,
+    dto: UpdateProject,
+    requesterId: string
+  ): Promise<Project> {
+    const membership = await this.membershipRepo.findByUserAndProject(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this project');
+    }
+    if (membership.role !== 'LEAD') {
+      throw new ForbiddenException('Only project leads can update the project');
+    }
+    return this.update(id, dto);
   }
 
   async getProjectDeletionInfo(id: string): Promise<ProjectDeletionInfo> {
@@ -107,6 +136,20 @@ export class ProjectService {
 
     const success = await this.repo.delete(id);
     if (!success) throw new NotFoundException('Project not found');
+  }
+
+  async removeForUser(id: string, requesterId: string): Promise<void> {
+    const membership = await this.membershipRepo.findByUserAndProject(
+      requesterId,
+      id
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this project');
+    }
+    if (membership.role !== 'LEAD') {
+      throw new ForbiddenException('Only project leads can delete the project');
+    }
+    await this.remove(id);
   }
 
   async getProjectsByTeam(teamId: string): Promise<Project[]> {
@@ -193,7 +236,7 @@ export class ProjectService {
 
     // Prevent removing the last lead
     if (targetMembership.role === 'LEAD' && role !== 'LEAD') {
-      const leadCount = await (this.prisma as any).projectMembership.count({
+      const leadCount = await this.prisma.projectMembership.count({
         where: {
           projectId,
           role: 'LEAD',
@@ -239,7 +282,7 @@ export class ProjectService {
 
     // Prevent removing the last lead
     if (targetMembership.role === 'LEAD') {
-      const leadCount = await (this.prisma as any).projectMembership.count({
+      const leadCount = await this.prisma.projectMembership.count({
         where: {
           projectId,
           role: 'LEAD',
